@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QStackedWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -31,6 +30,8 @@ from qfluentwidgets import (
     RoundMenu,
     SearchLineEdit,
     TabBar,
+    TextEdit,
+    TransparentPushButton,
     TransparentToolButton,
 )
 from qfluentwidgets import FluentIcon as FIF
@@ -64,7 +65,7 @@ class EditorTab:
 
     route_key: str
     base_title: str
-    editor: QTextEdit
+    editor: TextEdit
     file_path: Path | None = None
     dirty: bool = False
 
@@ -141,6 +142,19 @@ class MultiTextEditorPage(QWidget):
             toolbar.addWidget(btn)
             return btn
 
+        def add_text_tool(text: str, tooltip: str, slot, *, bold=False, italic=False, ul=False):
+            btn = TransparentPushButton(text, self)
+            btn.setFixedWidth(30)
+            btn.setToolTip(tooltip)
+            font = btn.font()
+            font.setBold(bold)
+            font.setItalic(italic)
+            font.setUnderline(ul)
+            btn.setFont(font)
+            btn.clicked.connect(lambda _checked=False, fn=slot: fn())
+            toolbar.addWidget(btn)
+            return btn
+
         add_tool(FIF.COPY, "复制 (Ctrl+C)", lambda: self._with_editor(lambda e: e.copy()))
         add_tool(FIF.PASTE, "粘贴 (Ctrl+V)", lambda: self._with_editor(lambda e: e.paste()))
         add_tool(FIF.CUT, "剪切 (Ctrl+X)", lambda: self._with_editor(lambda e: e.cut()))
@@ -149,7 +163,10 @@ class MultiTextEditorPage(QWidget):
         add_tool(FIF.DELETE, "清空当前文档", self._clear_current_editor)
         add_tool(FIF.ZOOM_IN, "放大视图", lambda: self._with_editor(lambda e: e.zoomIn(1)))
         add_tool(FIF.ZOOM_OUT, "缩小视图", lambda: self._with_editor(lambda e: e.zoomOut(1)))
-        add_tool(FIF.FONT_INCREASE, "加粗", self._toggle_bold)
+
+        add_text_tool("B", "加粗", self._toggle_bold, bold=True)
+        add_text_tool("I", "斜体", self._toggle_italic, italic=True)
+        add_text_tool("U", "下划线", self._toggle_underline, ul=True)
         add_tool(FIF.PALETTE, "文字颜色", self._choose_font_color)
         add_tool(FIF.ALIGNMENT, "左对齐", lambda: self._set_alignment(Qt.AlignmentFlag.AlignLeft))
         add_tool(FIF.MENU, "居中对齐", lambda: self._set_alignment(Qt.AlignmentFlag.AlignCenter))
@@ -160,16 +177,18 @@ class MultiTextEditorPage(QWidget):
         )
 
         self.font_combo = ComboBox(self)
-        self.font_combo.setFixedWidth(128)
-        self.font_combo.addItems(QFontDatabase.families())
-        self.font_combo.setPlaceholderText("字体")
+        self.font_combo.setFixedWidth(124)
+        families = QFontDatabase.families()
+        self.font_combo.addItems(families)
+        if "Microsoft YaHei" in families:
+            self.font_combo.setCurrentText("Microsoft YaHei")
         self.font_combo.currentTextChanged.connect(self._change_font_family)
         toolbar.addWidget(self.font_combo)
 
         self.font_size_combo = EditableComboBox(self)
-        self.font_size_combo.setFixedWidth(72)
-        self.font_size_combo.addItems(["10", "12", "14", "16", "18", "22", "28", "36", "48"])
-        self.font_size_combo.setCurrentText("14")
+        self.font_size_combo.setFixedWidth(68)
+        self.font_size_combo.addItems(["10", "12", "13", "14", "16", "18", "22", "28", "36", "48"])
+        self.font_size_combo.setCurrentText("13")
         self.font_size_combo.currentTextChanged.connect(self._change_font_size)
         toolbar.addWidget(self.font_size_combo)
 
@@ -179,6 +198,7 @@ class MultiTextEditorPage(QWidget):
         self.search_edit.setFixedWidth(150)
         self.search_edit.setPlaceholderText("搜索文本…")
         self.search_edit.searchSignal.connect(self._search_text)
+        self.search_edit.textChanged.connect(self._on_search_text_changed)
         self.search_edit.returnPressed.connect(lambda: self._search_text(self.search_edit.text()))
         toolbar.addWidget(self.search_edit)
 
@@ -219,6 +239,18 @@ class MultiTextEditorPage(QWidget):
         if tab is not None:
             fn(tab.editor)
 
+    def _reusable_blank_tab(self) -> EditorTab | None:
+        if len(self._tabs) != 1:
+            return None
+        only_tab = next(iter(self._tabs.values()))
+        if (
+            only_tab.file_path is None
+            and not only_tab.dirty
+            and not only_tab.editor.toPlainText()
+        ):
+            return only_tab
+        return None
+
     def add_new_tab(
         self,
         title: str | None = None,
@@ -226,13 +258,34 @@ class MultiTextEditorPage(QWidget):
         content: str = "",
         is_html: bool = False,
         file_path: Path | None = None,
+        reuse_blank: bool = False,
     ) -> EditorTab:
-        """Create and activate a new document tab."""
+        """Create and activate a new document tab (optionally reusing an untouched blank tab)."""
+        clean_title = (title or "").strip()
+        if reuse_blank:
+            blank = self._reusable_blank_tab()
+            if blank is not None:
+                if clean_title:
+                    blank.base_title = clean_title
+                blank.file_path = file_path
+                blank.editor.blockSignals(True)
+                if content:
+                    if is_html:
+                        blank.editor.setHtml(content)
+                    else:
+                        blank.editor.setPlainText(content)
+                blank.editor.blockSignals(False)
+                blank.dirty = False
+                self._refresh_tab_title(blank.route_key)
+                self.tab_bar.setCurrentTab(blank.route_key)
+                self.stack.setCurrentWidget(blank.editor)
+                return blank
+
         num = next(self._tab_seq)
         route_key = f"doc-{num}"
-        base_title = (title or "").strip() or f"文档 {num}"
+        base_title = clean_title or f"文档 {num}"
 
-        editor = QTextEdit(self.stack)
+        editor = TextEdit(self.stack)
         editor.setAcceptRichText(True)
         editor.setFont(QFont("Microsoft YaHei", 13))
         if content:
@@ -251,10 +304,12 @@ class MultiTextEditorPage(QWidget):
         self._tabs[route_key] = tab
         self.stack.addWidget(editor)
         editor.textChanged.connect(lambda key=route_key: self._mark_dirty(key))
+        editor.cursorPositionChanged.connect(self._sync_format_controls)
 
         self.tab_bar.addTab(routeKey=route_key, text=base_title)
         self.tab_bar.setCurrentTab(route_key)
         self.stack.setCurrentWidget(editor)
+        self._sync_format_controls()
         return tab
 
     def insert_text(self, text: str) -> None:
@@ -278,10 +333,29 @@ class MultiTextEditorPage(QWidget):
             suffix = " *" if tab.dirty else ""
             item.setText(f"{tab.base_title}{suffix}")
 
+    def _sync_format_controls(self) -> None:
+        tab = self._current_tab()
+        if tab is None:
+            return
+        font = tab.editor.currentFont()
+        family = font.family()
+        if family:
+            self.font_combo.blockSignals(True)
+            if self.font_combo.findText(family) != -1:
+                self.font_combo.setCurrentText(family)
+            self.font_combo.blockSignals(False)
+
+        pt = round(tab.editor.fontPointSize() or font.pointSize() or 13)
+        if pt > 0:
+            self.font_size_combo.blockSignals(True)
+            self.font_size_combo.setCurrentText(str(pt))
+            self.font_size_combo.blockSignals(False)
+
     def _on_tab_changed(self, _index: int) -> None:
         tab = self._current_tab()
         if tab is not None:
             self.stack.setCurrentWidget(tab.editor)
+            self._sync_format_controls()
         self._search_matches.clear()
         self._search_index = -1
         self.search_count_label.setText("")
@@ -314,6 +388,7 @@ class MultiTextEditorPage(QWidget):
             content=doc.content,
             is_html=doc.is_html,
             file_path=path,
+            reuse_blank=True,
         )
         return True
 
@@ -372,6 +447,26 @@ class MultiTextEditorPage(QWidget):
         )
         return True
 
+    def has_unsaved_changes(self) -> bool:
+        return any(tab.dirty for tab in self._tabs.values())
+
+    def confirm_close_all(self) -> bool:
+        """Prompt before closing window if any tab has unsaved edits."""
+        dirty_tabs = [tab for tab in self._tabs.values() if tab.dirty]
+        if not dirty_tabs:
+            return True
+        names = "、".join(tab.base_title for tab in dirty_tabs[:3])
+        if len(dirty_tabs) > 3:
+            names += f" 等 {len(dirty_tabs)} 个文档"
+        dialog = MessageBox(
+            "存在未保存的文档",
+            f"「{names}」尚未保存，确定直接放弃更改并关闭窗口吗？",
+            self,
+        )
+        dialog.yesButton.setText("放弃并关闭")
+        dialog.cancelButton.setText("返回编辑")
+        return bool(dialog.exec())
+
     def _request_close_tab(self, index: int) -> None:
         if self.tab_bar.count() <= 1:
             InfoBar.warning(
@@ -428,10 +523,22 @@ class MultiTextEditorPage(QWidget):
         )
         tab.editor.setFontWeight(new_weight)
 
+    def _toggle_italic(self) -> None:
+        tab = self._current_tab()
+        if tab is not None:
+            tab.editor.setFontItalic(not tab.editor.fontItalic())
+
+    def _toggle_underline(self) -> None:
+        tab = self._current_tab()
+        if tab is not None:
+            tab.editor.setFontUnderline(not tab.editor.fontUnderline())
+
     def _choose_font_color(self) -> None:
-        color = QColorDialog.getColor(QColor("#1f1f1f"), self, "选择文字颜色")
-        if color.isValid():
-            self._with_editor(lambda e: e.setTextColor(color))
+        tab = self._current_tab()
+        initial = tab.editor.textColor() if tab is not None else QColor("#1f1f1f")
+        color = QColorDialog.getColor(initial, self, "选择文字颜色")
+        if color.isValid() and tab is not None:
+            tab.editor.setTextColor(color)
 
     def _set_alignment(self, align: Qt.AlignmentFlag) -> None:
         self._with_editor(lambda e: e.setAlignment(align))
@@ -447,6 +554,12 @@ class MultiTextEditorPage(QWidget):
             return
         if 6 <= size <= 144:
             self._with_editor(lambda e: e.setFontPointSize(size))
+
+    def _on_search_text_changed(self, text: str) -> None:
+        if not text.strip():
+            self._search_matches.clear()
+            self._search_index = -1
+            self.search_count_label.setText("")
 
     def _search_text(self, query: str) -> None:
         tab = self._current_tab()

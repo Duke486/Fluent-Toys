@@ -130,7 +130,7 @@ class AboutPage(ScrollArea):
         self.view.setObjectName("view")
         self.setObjectName("homeInterface")
         StyleSheet.HOME_INTERFACE.apply(self)
-        cfg.themeChanged.connect(lambda _: StyleSheet.HOME_INTERFACE.apply(self))
+        cfg.themeChanged.connect(self._on_theme_changed)
 
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setWidget(self.view)
@@ -140,3 +140,7 @@ class AboutPage(ScrollArea):
         self.v_layout.setSpacing(20)
         self.v_layout.addWidget(self.banner)
         self.v_layout.addStretch(1)
+
+    def _on_theme_changed(self, _theme=None) -> None:
+        StyleSheet.HOME_INTERFACE.apply(self)
+        self.banner.update()

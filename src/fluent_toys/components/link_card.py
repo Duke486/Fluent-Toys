@@ -79,7 +79,10 @@ class LinkCardView(SingleDirectionScrollArea):
 
         self.view.setObjectName("view")
         StyleSheet.LINK_CARD.apply(self)
-        cfg.themeChanged.connect(lambda _: StyleSheet.LINK_CARD.apply(self))
+        cfg.themeChanged.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, _theme=None) -> None:
+        StyleSheet.LINK_CARD.apply(self)
 
     def add_card(
         self,

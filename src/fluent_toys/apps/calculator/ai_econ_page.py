@@ -84,6 +84,7 @@ class AIEconomicPage(QWidget):
         self.input_line = LineEdit(self)
         self.input_line.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.input_line.setPlaceholderText("例如：10000 存定期 3 年 利息是 2.75 百分点 算本利")
+        self.input_line.setClearButtonEnabled(True)
         self.input_line.setFixedHeight(68)
         setFont(self.input_line, 18)
         self.input_line.returnPressed.connect(self._submit_query)
@@ -144,6 +145,8 @@ class AIEconomicPage(QWidget):
         right_layout.setSpacing(12)
         right_layout.addWidget(TitleLabel("历史记录", self))
         self.history_list = ListWidget(self)
+        self.history_list.setToolTip("点击可将计算结果填入输入框")
+        self.history_list.itemClicked.connect(self._on_history_clicked)
         right_layout.addWidget(self.history_list, 1)
         main_layout.addLayout(right_layout, 3)
 
@@ -151,7 +154,7 @@ class AIEconomicPage(QWidget):
         if token == "清空":
             self.input_line.clear()
         elif token == "退格":
-            self.input_line.setText(self.input_line.text()[:-1])
+            self.input_line.backspace()
         elif token == "=":
             self._submit_query()
         else:
@@ -196,9 +199,14 @@ class AIEconomicPage(QWidget):
 
         formatted = format_number(value)
         self.input_line.setText(formatted)
-        self.history_list.insertItem(
-            0, QListWidgetItem(f"{self._pending_query}\n{expression} = {formatted}")
-        )
+        item = QListWidgetItem(f"{self._pending_query}\n{expression} = {formatted}")
+        item.setData(Qt.ItemDataRole.UserRole, formatted)
+        self.history_list.insertItem(0, item)
+
+    def _on_history_clicked(self, item: QListWidgetItem) -> None:
+        value = item.data(Qt.ItemDataRole.UserRole)
+        if value:
+            self.input_line.setText(str(value))
 
     def _on_ai_failed(self, error_msg: str) -> None:
         self._show_error(error_msg)

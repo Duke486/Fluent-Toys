@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import (
     BodyLabel,
     CardWidget,
     ComboBox,
+    InfoBar,
+    InfoBarPosition,
     LineEdit,
     PrimaryPushButton,
     SubtitleLabel,
@@ -65,8 +67,10 @@ class UnitConversionPage(QWidget):
         source_row.setSpacing(12)
         self.input_edit = LineEdit(card)
         self.input_edit.setPlaceholderText("请输入数值")
+        self.input_edit.setClearButtonEnabled(True)
         self.input_edit.setText("1")
         self.input_edit.textChanged.connect(self._on_input_changed)
+        self.input_edit.returnPressed.connect(self._perform_conversion)
         self.unit_from_combo = ComboBox(card)
         self.unit_from_combo.setMinimumWidth(160)
         self.unit_from_combo.currentIndexChanged.connect(self._perform_conversion)
@@ -94,7 +98,11 @@ class UnitConversionPage(QWidget):
         self.unit_to_combo = ComboBox(card)
         self.unit_to_combo.setMinimumWidth(160)
         self.unit_to_combo.currentIndexChanged.connect(self._perform_conversion)
+        self.copy_result_button = TransparentToolButton(FIF.COPY, card)
+        self.copy_result_button.setToolTip("复制换算结果")
+        self.copy_result_button.clicked.connect(self._copy_result)
         target_row.addWidget(self.output_edit, 2)
+        target_row.addWidget(self.copy_result_button)
         target_row.addWidget(self.unit_to_combo, 1)
         card_layout.addLayout(target_row)
 
@@ -174,3 +182,18 @@ class UnitConversionPage(QWidget):
         formatted = format_converted_value(result)
         self.output_edit.setText(formatted)
         self.status_label.setText(f"{raw} {unit_from} = {formatted} {unit_to}")
+
+    def _copy_result(self) -> None:
+        text = self.output_edit.text().strip()
+        if not text:
+            return
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(text)
+            InfoBar.success(
+                title="已复制",
+                content="换算结果已复制到剪贴板。",
+                position=InfoBarPosition.TOP_RIGHT,
+                duration=1500,
+                parent=self,
+            )

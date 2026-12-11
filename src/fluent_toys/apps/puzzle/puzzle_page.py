@@ -63,15 +63,19 @@ class TileLabel(QLabel):
         if isDarkTheme():
             bg = "rgba(255, 255, 255, 0.05)"
             border = "rgba(255, 255, 255, 0.14)"
-            hover = "rgba(255, 255, 255, 0.12)"
         else:
             bg = "rgba(255, 255, 255, 0.78)"
             border = "rgba(0, 0, 0, 0.12)"
-            hover = "rgba(0, 0, 0, 0.08)"
         self.setStyleSheet(
             f"TileLabel {{ background-color: {bg}; border: 1px solid {border};"
-            " border-radius: 6px; }"
-            f"TileLabel:hover {{ background-color: {hover}; }}"
+            " border-radius: 4px; }"
+            "TileLabel:hover { border: 2px solid #0078D4; }"
+        )
+
+    def set_empty_state(self, empty: bool) -> None:
+        self.is_empty = empty
+        self.setCursor(
+            Qt.CursorShape.ArrowCursor if empty else Qt.CursorShape.PointingHandCursor
         )
 
     def mousePressEvent(self, event) -> None:
@@ -129,6 +133,7 @@ class PuzzlePage(QWidget):
         self.current_level_title: str = "未选择"
         self.is_playing: bool = False
         self.elapsed_seconds: int = 0
+        self._timer_paused_by_hide: bool = False
 
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
@@ -175,6 +180,7 @@ class PuzzlePage(QWidget):
         ctrl.addWidget(self.level_label)
 
         self.level_combo = ComboBox(control_card)
+        self.level_combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         for name, _ in BUILTIN_LEVELS:
             self.level_combo.addItem(name)
         self.level_combo.addItem("自定义图片…")
@@ -182,40 +188,48 @@ class PuzzlePage(QWidget):
         ctrl.addWidget(self.level_combo)
 
         self.custom_file_btn = PushButton(FIF.FOLDER, "选择本地图片", control_card)
+        self.custom_file_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.custom_file_btn.clicked.connect(self._choose_custom_image)
         self.custom_file_btn.hide()
         ctrl.addWidget(self.custom_file_btn)
 
         self.shuffle_btn = PrimaryPushButton(FIF.SYNC, "开始 / 打乱", control_card)
+        self.shuffle_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.shuffle_btn.clicked.connect(self.shuffle_puzzle)
         ctrl.addWidget(self.shuffle_btn)
 
         self.undo_btn = PushButton(FIF.RETURN, "撤销一步", control_card)
+        self.undo_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.undo_btn.setEnabled(False)
         self.undo_btn.clicked.connect(self._undo_move)
         ctrl.addWidget(self.undo_btn)
 
         self.preview_btn = PushButton(FIF.PHOTO, "查看原图", control_card)
+        self.preview_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.preview_btn.clicked.connect(self._show_preview)
         ctrl.addWidget(self.preview_btn)
 
         self.solve_btn = PushButton(FIF.COMPLETED, "一键通关", control_card)
+        self.solve_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.solve_btn.clicked.connect(self._auto_solve)
         ctrl.addWidget(self.solve_btn)
 
         ctrl.addStretch(1)
 
+        self.status_label = BodyLabel("状态：等待开始", control_card)
         self.timer_label = StrongBodyLabel("用时：00:00", control_card)
         self.moves_label = StrongBodyLabel("步数：0", control_card)
         self.hint_label = BodyLabel("提示：支持鼠标点击或方向键 / WASD 移动", control_card)
         self.hint_label.setWordWrap(True)
 
+        ctrl.addWidget(self.status_label)
         ctrl.addWidget(self.timer_label)
         ctrl.addWidget(self.moves_label)
         ctrl.addWidget(self.hint_label)
 
         main_layout.addWidget(control_card)
 
-    def _refresh_tile_styles(self) -> None:
+    def _refresh_tile_styles(self, _theme=None) -> None:
         for tile in self.tiles:
             tile.apply_theme_style()
 
@@ -226,6 +240,7 @@ class PuzzlePage(QWidget):
         else:
             self.custom_file_btn.hide()
             self._load_builtin_level(index)
+        self.setFocus()
 
     def _load_builtin_level(self, index: int) -> None:
         if not (0 <= index < len(BUILTIN_LEVELS)):
@@ -277,6 +292,7 @@ class PuzzlePage(QWidget):
         self._reset_timer()
         self.engine.reset()
         self.is_playing = False
+        self.status_label.setText("状态：等待开始")
         self._render_board(show_full_completed=True)
         return True
 
@@ -287,8 +303,8 @@ class PuzzlePage(QWidget):
             row, col = divmod(idx, self.grid_size)
             tile_px = square_image.copy(col * piece_side, row * piece_side, piece_side, piece_side)
             scaled = tile_px.scaled(
-                self.tile_size,
-                self.tile_size,
+                self.tile_size - 2,
+                self.tile_size - 2,
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             )
@@ -302,11 +318,12 @@ class PuzzlePage(QWidget):
             piece_id = self.engine.board[cell_idx]
             if piece_id == self.engine.empty_tile and not show_full_completed:
                 tile.clear()
-                tile.is_empty = True
+                tile.set_empty_state(True)
             else:
                 tile.setPixmap(self.piece_pixmaps[piece_id])
-                tile.is_empty = False
+                tile.set_empty_state(False)
         self.moves_label.setText(f"步数：{self.engine.moves}")
+        self.undo_btn.setEnabled(self.is_playing and self.engine.can_undo)
 
     def shuffle_puzzle(self) -> None:
         if not self.piece_pixmaps:
@@ -314,11 +331,21 @@ class PuzzlePage(QWidget):
         self._reset_timer()
         self.engine.shuffle()
         self.is_playing = True
+        self.status_label.setText("状态：挑战中")
         self._render_board(show_full_completed=False)
         self.setFocus()
 
     def _on_tile_clicked(self, index: int) -> None:
-        if not self.piece_pixmaps or not self.is_playing:
+        if not self.piece_pixmaps:
+            return
+        if not self.is_playing:
+            InfoBar.info(
+                title="尚未开局",
+                content="请先点击右侧「开始 / 打乱」按钮开始拼图。",
+                position=InfoBarPosition.TOP_RIGHT,
+                duration=2000,
+                parent=self,
+            )
             return
         if self.engine.move_tile(index):
             self._ensure_timer_started()
@@ -352,11 +379,13 @@ class PuzzlePage(QWidget):
             return
         if self.engine.undo():
             self._render_board(show_full_completed=False)
+        self.setFocus()
 
     def _after_move(self) -> None:
         if self.engine.is_solved():
             self.is_playing = False
             self.timer.stop()
+            self.status_label.setText("状态：已通关")
             self._render_board(show_full_completed=True)
             MessageBox(
                 "恭喜通关！",
@@ -373,6 +402,7 @@ class PuzzlePage(QWidget):
         self.timer.stop()
         self.is_playing = False
         self.engine.reset()
+        self.status_label.setText("状态：已还原")
         self._render_board(show_full_completed=True)
         InfoBar.info(
             title="已一键还原",
@@ -386,6 +416,20 @@ class PuzzlePage(QWidget):
         if self.current_image is None:
             return
         ImagePreviewDialog(self.current_image, self.current_level_title, self).exec()
+        self.setFocus()
+
+    def hideEvent(self, event) -> None:
+        if self.timer.isActive():
+            self.timer.stop()
+            self._timer_paused_by_hide = True
+        super().hideEvent(event)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._timer_paused_by_hide and self.is_playing:
+            self._timer_paused_by_hide = False
+            self.timer.start()
+        self.setFocus()
 
     def _ensure_timer_started(self) -> None:
         if not self.timer.isActive():
@@ -397,6 +441,7 @@ class PuzzlePage(QWidget):
 
     def _reset_timer(self) -> None:
         self.timer.stop()
+        self._timer_paused_by_hide = False
         self.elapsed_seconds = 0
         self.timer_label.setText("用时：00:00")
 

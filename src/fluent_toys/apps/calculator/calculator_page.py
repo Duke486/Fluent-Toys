@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -26,6 +27,8 @@ from qfluentwidgets import (
 
 from .evaluator import ExpressionError, evaluate_expression, format_number
 
+_OPERATORS = {"+", "-", "×", "÷", "^", "%"}
+
 
 class CalculatorPage(QWidget):
     """Standard Fluent calculator interface with clickable history."""
@@ -33,6 +36,7 @@ class CalculatorPage(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent=parent)
         self.setObjectName("calculatorInterface")
+        self._just_evaluated = False
         self._init_ui()
 
     def _init_ui(self) -> None:
@@ -53,7 +57,10 @@ class CalculatorPage(QWidget):
         self.input_line.setFixedHeight(76)
         setFont(self.input_line, 28)
         self.input_line.returnPressed.connect(self._evaluate)
+        self.input_line.textEdited.connect(self._on_manual_edit)
         calc_layout.addWidget(self.input_line)
+
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, activated=self._clear_input)
 
         grid = QGridLayout()
         grid.setSpacing(8)
@@ -112,21 +119,33 @@ class CalculatorPage(QWidget):
         history_layout.addWidget(history_title)
 
         self.history_list = ListWidget(self)
+        self.history_list.setToolTip("点击任意历史记录可将结果填入输入框")
         self.history_list.itemClicked.connect(self._on_history_clicked)
         history_layout.addWidget(self.history_list, 1)
 
         main_layout.addLayout(history_layout, 3)
 
+    def _on_manual_edit(self) -> None:
+        self._just_evaluated = False
+
+    def _clear_input(self) -> None:
+        self._just_evaluated = False
+        self.input_line.clear()
+
     def _on_button(self, token: str) -> None:
         if token == "清空":
-            self.input_line.clear()
+            self._clear_input()
         elif token == "退格":
-            self.input_line.setText(self.input_line.text()[:-1])
+            self._just_evaluated = False
+            self.input_line.backspace()
         elif token == "清历史":
             self.history_list.clear()
         elif token == "=":
             self._evaluate()
         else:
+            if self._just_evaluated and token not in _OPERATORS:
+                self.input_line.clear()
+            self._just_evaluated = False
             self.input_line.insert(token)
 
     def _evaluate(self) -> None:
@@ -144,6 +163,7 @@ class CalculatorPage(QWidget):
 
         formatted = format_number(value)
         self.input_line.setText(formatted)
+        self._just_evaluated = True
 
         item = QListWidgetItem(f"{expression} = {formatted}")
         item.setData(Qt.ItemDataRole.UserRole, formatted)
@@ -153,6 +173,7 @@ class CalculatorPage(QWidget):
         value = item.data(Qt.ItemDataRole.UserRole)
         if value:
             self.input_line.setText(str(value))
+            self._just_evaluated = True
 
     def _show_error(self, message: str) -> None:
         InfoBar.warning(

@@ -45,6 +45,7 @@ class BaseConversionPage(QWidget):
 
         self.input_edit = LineEdit(card)
         self.input_edit.setPlaceholderText("输入整数（支持负号及 0x / 0b / 0o 前缀）")
+        self.input_edit.setClearButtonEnabled(True)
         self.input_edit.textChanged.connect(self._perform_conversion)
 
         self.base_combo = ComboBox(card)

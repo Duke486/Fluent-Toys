@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections import deque
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets import (
@@ -83,8 +84,10 @@ class AIChatPage(QWidget):
         left.addWidget(self.scroll_area, 1)
 
         self.input_edit = PlainTextEdit(self)
-        self.input_edit.setPlaceholderText("输入写作需求或聊天内容…")
+        self.input_edit.setPlaceholderText("输入写作需求或聊天内容… (Ctrl+Enter 发送)")
         self.input_edit.setFixedHeight(92)
+        QShortcut(QKeySequence("Ctrl+Return"), self.input_edit, activated=self._send_message)
+        QShortcut(QKeySequence("Ctrl+Enter"), self.input_edit, activated=self._send_message)
         left.addWidget(self.input_edit)
 
         self.send_btn = PrimaryPushButton(FIF.SEND, "发送", self)
@@ -160,6 +163,9 @@ class AIChatPage(QWidget):
             row_layout.addStretch(1)
 
         self.chat_layout.insertWidget(self.chat_layout.count() - 1, row_widget)
+        QTimer.singleShot(0, self._scroll_to_bottom)
+
+    def _scroll_to_bottom(self) -> None:
         bar = self.scroll_area.verticalScrollBar()
         bar.setValue(bar.maximum())
 
@@ -239,8 +245,16 @@ class AIChatPage(QWidget):
 
     def _emit_insert_canvas(self) -> None:
         content = self.canvas_edit.toPlainText().strip()
-        if content:
-            self.insert_to_editor_requested.emit(content)
+        if not content:
+            InfoBar.warning(
+                title="画布为空",
+                content="当前画布中没有可插入的内容。",
+                position=InfoBarPosition.TOP_RIGHT,
+                duration=1800,
+                parent=self,
+            )
+            return
+        self.insert_to_editor_requested.emit(content)
 
     def shutdown_worker(self) -> None:
         if self._worker is not None and self._worker.isRunning():

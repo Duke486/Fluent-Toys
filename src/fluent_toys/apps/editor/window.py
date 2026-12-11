@@ -10,6 +10,8 @@ from PySide6.QtWidgets import QApplication
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets import (
     FluentWindow,
+    InfoBar,
+    InfoBarPosition,
     NavigationItemPosition,
     SplashScreen,
     setThemeColor,
@@ -87,7 +89,7 @@ class EditorWindow(FluentWindow):
         self.ai_chat_page.insert_to_editor_requested.connect(self._insert_from_canvas)
 
     def _create_new_document(self, title: str) -> None:
-        self.editor_page.add_new_tab(title=title or None)
+        self.editor_page.add_new_tab(title=title or None, reuse_blank=True)
         self.switchTo(self.editor_page)
 
     def _open_existing_document(self) -> None:
@@ -97,8 +99,18 @@ class EditorWindow(FluentWindow):
     def _insert_from_canvas(self, text: str) -> None:
         self.editor_page.insert_text(text)
         self.switchTo(self.editor_page)
+        InfoBar.success(
+            title="已插入文档",
+            content="画布内容已插入当前编辑标签页。",
+            position=InfoBarPosition.TOP_RIGHT,
+            duration=1800,
+            parent=self.editor_page,
+        )
 
     def closeEvent(self, event) -> None:
+        if not self.editor_page.confirm_close_all():
+            event.ignore()
+            return
         self.editor_page.shutdown_worker()
         self.ai_chat_page.shutdown_worker()
         super().closeEvent(event)

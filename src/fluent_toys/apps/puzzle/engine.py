@@ -36,6 +36,10 @@ class SlidingPuzzle:
     def empty_index(self) -> int:
         return self.board.index(self.empty_tile)
 
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._history)
+
     def reset(self) -> None:
         """Reset the puzzle to the solved state."""
         self.board = list(range(self.total_tiles))
