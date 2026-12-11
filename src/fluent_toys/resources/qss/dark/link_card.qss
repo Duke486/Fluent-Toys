@@ -1,0 +1,27 @@
+LinkCard {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background-color: rgba(39, 39, 39, 0.88);
+}
+
+LinkCard:hover {
+    background-color: rgba(52, 52, 52, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+#titleLabel {
+    font: 17px 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+#contentLabel {
+    font: 12px 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    color: #d0d0d0;
+}
+
+LinkCardView,
+#view {
+    background-color: transparent;
+    border: none;
+}

@@ -1,0 +1,17 @@
+#homeInterface,
+#view {
+    background-color: transparent;
+}
+
+QScrollArea {
+    border: none;
+    background-color: transparent;
+}
+
+BannerWidget > #galleryLabel {
+    font: 36px 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    font-weight: 600;
+    background-color: transparent;
+    color: #1b1b1b;
+    padding-left: 36px;
+}

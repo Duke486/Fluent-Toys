@@ -1,0 +1,17 @@
+#settingInterface,
+#scrollWidget,
+#view {
+    background-color: transparent;
+}
+
+QScrollArea {
+    border: none;
+    background-color: transparent;
+}
+
+#settingLabel {
+    font: 28px 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    font-weight: 600;
+    color: #1f1f1f;
+    background-color: transparent;
+}

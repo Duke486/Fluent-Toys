@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fluent-toys"
+version = "2.0.0"
+description = "A collection of modern Windows 11 Fluent Design desktop utilities built with PySide6 and PySide6-Fluent-Widgets."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Duke486" }]
+dependencies = [
+    "PySide6>=6.8.0",
+    "PySide6-Fluent-Widgets>=1.10.0",
+    "openai>=2.0.0",
+]
+
+[project.optional-dependencies]
+build = [
+    "pyinstaller>=6.12.0",
+]
+
+[project.scripts]
+fluent-toys = "fluent_toys.__main__:main"
+fluent-calculator = "fluent_toys.apps.calculator.window:run"
+fluent-puzzle = "fluent_toys.apps.puzzle.window:run"
+fluent-editor = "fluent_toys.apps.editor.window:run"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.11.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fluent_toys"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]

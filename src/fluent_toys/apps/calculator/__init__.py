@@ -1,0 +1,1 @@
+"""Fluent Calculator sub-application."""
